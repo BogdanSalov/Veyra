@@ -28,6 +28,7 @@ struct Material {
     float metallic=0,roughness=.7f;
     ImageId normal=1,metalRough=2,occlusion=2;
     float normalStrength=0,uvScale=1;
+    Vec3 emissive{0};
 };
 struct Primitive {
     MeshId mesh{};

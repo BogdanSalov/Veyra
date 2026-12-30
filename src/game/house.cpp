@@ -18,6 +18,9 @@ void Game::house(const std::filesystem::path& root) {
     auto textile=material("cream linen",{.88f,.86f,.79f,1});
     auto metal=material("appliance",{.83f,.85f,.87f,1});
     auto black=material("monitor",{.025f,.04f,.06f,1});
+    Material warmLamp{"warm light fixture",{.87f,.76f,.55f,1}};warmLamp.emissive={2.8f,1.9f,.9f};
+    Material coolLamp{"cool light fixture",{.75f,.84f,.95f,1}};coolLamp.emissive={1.5f,2.2f,3.0f};
+    auto lampWarm=assets.addMaterial(warmLamp),lampCool=assets.addMaterial(coolLamp);
     auto foliage=material("foliage",{.10f,.33f,.11f,1});
     auto box=[&](Vec3 p,Vec3 size,MaterialId mat,bool solid=false){
         geometry.push_back({assets.cube(),mat,transform(p,size)});
@@ -40,9 +43,11 @@ void Game::house(const std::filesystem::path& root) {
     box({0,1.4f,-2.5f},{.18f,2.8f,3},wall,true);
     box({0,1.4f,2.5f},{.18f,2.8f,3},wall,true);
     box({0,2.9f,0},{12.3f,.18f,8.3f},wall,true);
+    box({-3,2.72f,0},{.65f,.12f,.65f},lampWarm);
+    box({3,2.72f,0},{.65f,.12f,.65f},lampCool);
     // Bed and night stand.
     box({-4,.25f,-2.8f},{2.3f,.5f,1.5f},wood,true);
-    box({-4,.59f,-2.8f},{2.2f,.19f,1.4f},blue);
+    box({-4,.59f,-2.8f},{2.2f,.19f,1.4f},blue);world.surfaces.push_back({{-4,.59f,-2.8f},{1.1f,.095f,.7f}});
     box({-4.8f,.75f,-2.8f},{.45f,.18f,1.1f},textile);
     box({-5.35f,.34f,-1.65f},{.55f,.68f,.55f},wood,true);
     // Sofa, side tables, area rug.
@@ -55,23 +60,23 @@ void Game::house(const std::filesystem::path& root) {
     box({4.9f,.95f,-3.2f},{1,1.9f,.8f},metal,true);
     box({4.9f,1.45f,-2.78f},{.05f,.28f,.08f},black);
     box({2.3f,.45f,-3.45f},{2.5f,.9f,.7f},wood,true);
-    box({2.3f,.94f,-3.45f},{2.6f,.08f,.76f},stone);
+    box({2.3f,.94f,-3.45f},{2.6f,.08f,.76f},stone);world.surfaces.push_back({{2.3f,.94f,-3.45f},{1.3f,.04f,.38f}});
     box({2.3f,1.9f,-3.65f},{2,.68f,.4f},wood,true);
     // Home office.
     box({3.8f,.8f,2.8f},{1.6f,.1f,.85f},wood,true);
     for(float x:{3.1f,4.5f})for(float z:{2.48f,3.12f})
-        box({x,.4f,z},{.09f,.8f,.09f},wood);
+        box({x,.4f,z},{.09f,.8f,.09f},wood,true);
     box({3.8f,1.2f,3.05f},{.7f,.45f,.09f},black);
     box({3.8f,.94f,3.05f},{.08f,.18f,.08f},black);
     box({3.8f,.865f,2.66f},{.55f,.03f,.2f},black);
     // Outdoor footpath and vegetation.
-    box({-2.5f,.01f,7},{1.8f,.035f,6},stone);
+    box({-2.5f,.01f,7},{1.8f,.035f,6},stone);world.surfaces.push_back({{-2.5f,.01f,7},{.9f,.0175f,3}});
     box({7,1.2f,6},{.45f,2.4f,.45f},wood,true);
     box({7,2.9f,6},{2.6f,2,2.6f},foliage);
     box({-7,1.03f,-5},{.4f,2.1f,.4f},wood,true);
     box({-7,2.6f,-5},{2.3f,2,2.3f},foliage);
     // Native Assimp model path. Model coordinates are measured and grounded.
-    auto loadProp=[&](const char* model,Vec3 location,float height,float yaw){
+    auto loadProp=[&](const char* model,Vec3 location,float height,float yaw,bool movable=false){
         auto filepath=root/"models"/model/(std::string(model)+".gltf");
         if(!std::filesystem::exists(filepath))return false;
         auto imported=importModel(assets,filepath);
@@ -79,14 +84,22 @@ void Game::house(const std::filesystem::path& root) {
         float uniform=height/std::max(span.y,.001f);
         Vec3 center=(imported.min+imported.max)*.5f;center.y=imported.min.y;
         Mat4 parent=transform(location,Vec3(uniform),yaw)*glm::translate(Mat4(1),-center);
-        for(auto& p:imported.primitives)geometry.push_back({p.mesh,p.material,parent*p.local});
         Vec3 size=span*uniform;
         float c=std::abs(std::cos(yaw)),s=std::abs(std::sin(yaw));
         Vec3 half{(c*size.x+s*size.z)*.5f,size.y*.5f,(s*size.x+c*size.z)*.5f};
-        world.obstacles.push_back({location+Vec3(0,half.y,0),half});
+        Vec3 bodyCenter=location+Vec3(0,half.y,0);
+        if(movable){
+            PhysicalProp prop;prop.name="Armchair";prop.desc={.position=bodyCenter,.half=size*.5f,.rotation=glm::angleAxis(yaw,Vec3(0,1,0)),.mass=11.f,.friction=.7f,.restitution=.03f,.continuous=true,.grabbable=true};
+            Mat4 bodyMatrix=glm::translate(Mat4(1),bodyCenter)*glm::mat4_cast(prop.desc.rotation);
+            for(auto& p:imported.primitives)prop.localDraws.push_back({p.mesh,p.material,glm::inverse(bodyMatrix)*parent*p.local});
+            props_.push_back(std::move(prop));
+        }else{
+            for(auto& p:imported.primitives)geometry.push_back({p.mesh,p.material,parent*p.local});
+            world.obstacles.push_back({bodyCenter,half});
+        }
         ++importedModels;return true;
     };
-    if(!loadProp("modern_arm_chair_01",{4,0,.25f},.85f,0))
+    if(!loadProp("modern_arm_chair_01",{4,0,.25f},.85f,0,true))
         box({4,.38f,.25f},{.8f,.76f,.8f},textile,true);
     if(!loadProp("modern_coffee_table_01",{-4,0,.45f},.43f,0))
         box({-4,.22f,.45f},{.9f,.44f,.7f},wood,true);

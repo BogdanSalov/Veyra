@@ -71,9 +71,14 @@ int main(int argc,char** argv){
         walkTo({14,-7});district.world.interact();
         expect(district.world.sim().agent(0).intention.current()&&district.world.sim().agent(0).intention.current()->action==life::Action::BuyGroceries,"player purchase scheduled at market");
         auto file=std::filesystem::temp_directory_path()/"veyra-test-game.vyg";
+        expect(district.physicalProps().size()>=7,"physical household props");
+        auto physical=district.physicalProps().front().id;
+        auto propState=district.world.physicsWorld().body(physical);
         district.saveGame(file);Game restored(argv[1],3,99);restored.loadGame(file);std::filesystem::remove(file);
         expect(district.world.sim().digest()==restored.world.sim().digest(),"unified checkpoint preserves active transaction and world");
         expect(glm::length(district.world.player.position-restored.world.player.position)<.001f,"checkpoint preserves actual position");
+        auto restoredProp=restored.world.physicsWorld().body(physical);
+        expect(glm::length(propState.position-restoredProp.position)<.0001f&&glm::length(propState.linear-restoredProp.linear)<.0001f,"checkpoint preserves rigid body state");
         district.world.waitMinutes(15);restored.world.waitMinutes(15);
         expect(completed(life::EventType::Purchased),"player purchased from shared market");
         expect(district.world.sim().digest()==restored.world.sim().digest(),"checkpoint continuation identical");
@@ -86,6 +91,7 @@ int main(int argc,char** argv){
         district.world.waitMinutes(due-district.world.sim().state().now);
         expect(district.world.sim().agent(0).earned>0&&completed(life::EventType::Worked),"player wages through firm budget");
         district.world.sim().validate();
+        expect(district.world.physicsWorld().stats().characters>=1,"player physical capsule active");
         auto scene=district.snapshot();expect(scene.hud.needs==district.world.sim().needs(0),"HUD reads authority");
         expect(!buildHud(scene.hud,1280,720).empty(),"HUD generated");
         Visibility visibility(district.assets);

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/math.hpp"
 #include "life/simulation.hpp"
+#include "physics/physics_world.hpp"
 #include <array>
 #include <string>
 #include <vector>
@@ -38,6 +39,9 @@ struct Actor {
     life::Id resident=life::none;
     std::uint64_t projectedToken=life::never;
     bool visible=true,wasHome=true,departing=false;
+    physics::CharacterId character=physics::invalid;
+    float height=0,blockedSeconds=0;
+    bool grounded=true,crouched=false;
 };
 class World {
 public:
@@ -47,16 +51,24 @@ public:
     std::vector<DistrictZone> zones;
     std::string message;
     std::vector<Collider> obstacles;
+    std::vector<Collider> surfaces;
     std::vector<Station> stations;
     float minutes=8*60;
     void initializeSimulation(size_t residents=36,std::uint64_t seed=42);
     void useSimulation(life::Simulation simulation,bool keepManual=false);
     double minuteFraction()const{return minuteFraction_;}
-    void restorePlayer(Vec2 position,float facing,int station,double fraction);
+    void restorePlayer(Vec2 position,float facing,int station,double fraction,float height=0,Vec3 velocity={},bool crouched=false);
+    void initializePhysics();
+    physics::PhysicsWorld& physicsWorld(){return *physics_;}
+    const physics::PhysicsWorld& physicsWorld()const{return *physics_;}
+    bool hasPhysics()const{return bool(physics_);}
+    physics::BodyId door=physics::invalid;
+    bool doorOpen=true;
+    void toggleDoor();
     life::Simulation& sim(){return simulation_.value();}
     const life::Simulation& sim()const{return simulation_.value();}
     void tick(float dt);
-    void movePlayer(Vec2 delta);
+    void movePlayer(Vec2 delta,float dt=1.f/60.f,bool jump=false,bool crouch=false);
     void interact();
     void talk();
     void waitMinutes(life::Minute amount);
@@ -71,9 +83,13 @@ public:
     float daylight()const;
 private:
     std::optional<life::Simulation> simulation_;
+    std::unique_ptr<physics::PhysicsWorld> physics_;
     double minuteFraction_=0;
     life::Minute visitorsUpdated_=life::never;
-    void move(Actor& p,Vec2 d);
+    void move(Actor& p,Vec2 d,float dt,bool jump=false,bool crouch=false);
+    void attachCharacter(Actor&);
+    void detachCharacter(Actor&);
+    void syncCharacterPose(Actor&);
     bool occupied(int i,const Actor* except)const;
     void project(Actor& actor,float dt);
 };

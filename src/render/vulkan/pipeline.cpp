@@ -45,7 +45,7 @@ static VkShaderModule load(Context& ctx,const std::filesystem::path& p){
     VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};ci.codeSize=size;ci.pCode=code.data();
     VkShaderModule shader{};check(vkCreateShaderModule(ctx.device,&ci,nullptr,&shader),"shader module");return shader;
 }
-void Pipeline::create(VkFormat color,VkFormat depth,VkFormat shadowDepth,const std::filesystem::path& shaders){
+void Pipeline::create(VkFormat color,VkFormat depth,VkFormat shadowDepth,VkFormat hudColor,const std::filesystem::path& shaders){
     for(auto* p:{&handle,&shadow,&hud})if(*p){vkDestroyPipeline(ctx.device,*p,nullptr);*p={};}
     auto make=[&](VkPipeline& output,bool isShadow,bool isHud){
         VkShaderModule vert{},frag{};
@@ -86,7 +86,7 @@ void Pipeline::create(VkFormat color,VkFormat depth,VkFormat shadowDepth,const s
             VkDynamicState dynamicStates[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};
             VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};dyn.dynamicStateCount=2;dyn.pDynamicStates=dynamicStates;
             VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};rendering.colorAttachmentCount=isShadow?0:1;
-            rendering.pColorAttachmentFormats=isShadow?nullptr:&color;rendering.depthAttachmentFormat=isShadow?shadowDepth:depth;
+            rendering.pColorAttachmentFormats=isShadow?nullptr:isHud?&hudColor:&color;rendering.depthAttachmentFormat=isShadow?shadowDepth:isHud?VK_FORMAT_UNDEFINED:depth;
             VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};ci.pNext=&rendering;ci.stageCount=isShadow?1:2;ci.pStages=stages;
             ci.pVertexInputState=&vi;ci.pInputAssemblyState=&ia;ci.pViewportState=&vp;ci.pRasterizationState=&rs;ci.pMultisampleState=&ms;
             ci.pDepthStencilState=&ds;ci.pColorBlendState=&blend;ci.pDynamicState=&dyn;ci.layout=layout;

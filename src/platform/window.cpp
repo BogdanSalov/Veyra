@@ -47,6 +47,9 @@ WindowInput Window::poll(){
                 case SDL_SCANCODE_E:input.interact=true;break;
                 case SDL_SCANCODE_F:input.talk=true;break;
                 case SDL_SCANCODE_T:input.wait=true;break;
+                case SDL_SCANCODE_SPACE:input.jump=true;break;
+                case SDL_SCANCODE_G:input.grab=true;break;
+                case SDL_SCANCODE_R:input.door=true;break;
                 default:break;
             }
         }
@@ -55,6 +58,7 @@ WindowInput Window::poll(){
     input.walkY=float(k[SDL_SCANCODE_W])-float(k[SDL_SCANCODE_S]);
     input.walkX=float(k[SDL_SCANCODE_D])-float(k[SDL_SCANCODE_A]);
     input.sprint=k[SDL_SCANCODE_LSHIFT];
+    input.crouch=k[SDL_SCANCODE_C];
     return input;
 }
 }

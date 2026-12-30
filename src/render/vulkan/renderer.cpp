@@ -19,6 +19,7 @@ struct Frame {
     VkFence fence{};
     Buffer uniform,instances,hudVertices;
     GpuImage depth,shadowMap;
+    PostTargets post;
     VkQueryPool queries{};
     bool queryPending=false;
     VkDescriptorSet descriptor{};
@@ -62,12 +63,14 @@ struct VulkanRenderer::Impl {
     Swapchain swap;
     Pipeline pipeline;
     GpuAssets gpu;
+    PostProcessor post;
     std::array<Frame,2> frames;
     VkFormat depthFormat,shadowFormat{};
     static constexpr uint32_t shadowSize=2048;
     Visibility visibility;
     RenderStats stats;
     bool optimize=true;
+    RenderQuality quality;
     uint32_t timestampBits=0;
     void collect(Frame& f){
         if(!f.queryPending)return;
@@ -91,8 +94,9 @@ struct VulkanRenderer::Impl {
     std::pair<int,int> lastSize{0,0};
     std::optional<std::filesystem::path> capture;
 
-    Impl(Window& w,const AssetStore& a,const std::filesystem::path& s,bool validation,bool optimizeRendering):
-        window(w),assets(a),shaders(s),ctx(w,validation),swap(ctx),pipeline(ctx),gpu(ctx),depthFormat(ctx.depthFormat()),visibility(a),optimize(optimizeRendering){
+    Impl(Window& w,const AssetStore& a,const std::filesystem::path& s,bool validation,bool optimizeRendering,RenderQuality q):
+        window(w),assets(a),shaders(s),ctx(w,validation),swap(ctx),pipeline(ctx),gpu(ctx),post(ctx),depthFormat(ctx.depthFormat()),visibility(a),optimize(optimizeRendering),quality(q){
+        if(!std::isfinite(q.scale)||q.scale<.5f||q.scale>1.f||!std::isfinite(q.exposure)||q.exposure<.1f||q.exposure>8.f)throw std::invalid_argument("render scale must be .5..1 and exposure .1..8");
         for(auto fmt:{VK_FORMAT_D32_SFLOAT,VK_FORMAT_D16_UNORM}){
             VkFormatProperties p{};vkGetPhysicalDeviceFormatProperties(ctx.physical,fmt,&p);
             auto required=VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
@@ -102,7 +106,7 @@ struct VulkanRenderer::Impl {
         uint32_t n=0;vkGetPhysicalDeviceQueueFamilyProperties(ctx.physical,&n,nullptr);
         std::vector<VkQueueFamilyProperties> families(n);vkGetPhysicalDeviceQueueFamilyProperties(ctx.physical,&n,families.data());
         timestampBits=families.at(ctx.graphicsFamily).timestampValidBits;
-        pipeline.init();
+        pipeline.init();post.init(frames.size());
         gpu.load(assets,pipeline.frameLayout,pipeline.textureLayout,frames.size());
         for(auto& frame:frames)frame.init(ctx,gpu,pipeline,shadowFormat,shadowSize,timestampBits>0);
     }
@@ -112,10 +116,15 @@ struct VulkanRenderer::Impl {
         if(size.first<=0||size.second<=0)return false;
         idle();
         swap.create(window);
-        pipeline.create(swap.format,depthFormat,shadowFormat,shaders);
-        for(auto& f:frames)
-            f.depth=GpuImage(ctx,swap.extent.width,swap.extent.height,depthFormat,
+        pipeline.create(PostProcessor::hdrFormat,depthFormat,shadowFormat,swap.format,shaders);
+        post.create(swap.format,depthFormat,pipeline.layout,shaders);
+        for(auto& f:frames){
+            post.resize(f.post,swap.extent,quality.scale);
+            f.depth=GpuImage(ctx,f.post.sceneExtent.width,f.post.sceneExtent.height,depthFormat,
                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
+        }
+        stats.sceneWidth=frames[0].post.sceneExtent.width;stats.sceneHeight=frames[0].post.sceneExtent.height;
+        stats.outputWidth=swap.extent.width;stats.outputHeight=swap.extent.height;
         lastSize=size;dirty=false;return true;
     }
     void ppm(Buffer& b,const std::filesystem::path& path) {
@@ -158,6 +167,7 @@ struct VulkanRenderer::Impl {
         CameraUniform uniform{projection*view,lightVP,
             Vec4(camera.eye,(swap.format==VK_FORMAT_R8G8B8A8_SRGB||swap.format==VK_FORMAT_B8G8R8A8_SRGB)?0.f:1.f),
             Vec4(direction,scene.daylight),Vec4(sky,1)};
+        uniform.invVP=glm::inverse(uniform.vp);
         for(size_t i=0;i<scene.lights.size();++i){uniform.lightPos[i]=Vec4(scene.lights[i].position,scene.lights[i].radius);uniform.lightColor[i]=Vec4(scene.lights[i].color,scene.lights[i].intensity);}
         f.uniform.write(&uniform,sizeof(uniform));
         auto cameraQueue=visibility.build(scene,uniform.vp,optimize);
@@ -191,7 +201,7 @@ struct VulkanRenderer::Impl {
                     auto set=gpu.materials.at(b.material);
                     vkCmdBindDescriptorSets(f.cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline.layout,1,1,&set,0,nullptr);
                     auto& material=assets.material(b.material);
-                    ObjectPush push{material.baseColor,Vec4(material.metallic,material.roughness,material.normalStrength,material.uvScale)};
+                    ObjectPush push{material.baseColor,Vec4(material.metallic,material.roughness,material.normalStrength,material.uvScale),Vec4(material.emissive,0)};
                     vkCmdPushConstants(f.cb,pipeline.layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(push),&push);matId=b.material;
                 }
                 vkCmdDrawIndexed(f.cb,mesh.count,b.count,0,0,first+b.first);
@@ -209,21 +219,23 @@ struct VulkanRenderer::Impl {
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT|VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         auto colorImage=swap.images[imageIndex];
-        imageBarrier(f.cb,colorImage,VK_IMAGE_ASPECT_COLOR_BIT,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,0,VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        post.beginScene(f.cb,f.post);
         imageBarrier(f.cb,f.depth.image,VK_IMAGE_ASPECT_DEPTH_BIT,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT|VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT|VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-        VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};color.imageView=swap.views[imageIndex];color.imageLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};color.imageView=f.post.hdr.view;color.imageLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         color.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;color.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
         color.clearValue.color={{sky.r,sky.g,sky.b,1}};
         VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};depth.imageView=f.depth.view;depth.imageLayout=VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         depth.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;depth.storeOp=VK_ATTACHMENT_STORE_OP_DONT_CARE;depth.clearValue.depthStencil={1,0};
-        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};ri.renderArea={{0,0},swap.extent};ri.layerCount=1;
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};ri.renderArea={{0,0},f.post.sceneExtent};ri.layerCount=1;
         ri.colorAttachmentCount=1;ri.pColorAttachments=&color;ri.pDepthAttachment=&depth;
         vkCmdBeginRendering(f.cb,&ri);
-        viewport(swap.extent.width,swap.extent.height);
+        viewport(f.post.sceneExtent.width,f.post.sceneExtent.height);
+        post.sky(f.cb,f.descriptor,pipeline.layout);
         record(cameraQueue,0,false);
+        vkCmdEndRendering(f.cb);
+        post.beginOutput(f.cb,f.post,colorImage,swap.views[imageIndex],swap.extent,quality);
         if(!hud.empty()){
             vkCmdBindPipeline(f.cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline.hud);
             VkDeviceSize zero=0;vkCmdBindVertexBuffers(f.cb,0,1,&f.hudVertices.handle,&zero);
@@ -265,8 +277,8 @@ struct VulkanRenderer::Impl {
         ++count;++stats.frames;slot=(slot+1)%frames.size();
     }
 };
-VulkanRenderer::VulkanRenderer(Window& w,const AssetStore& assets,const std::filesystem::path& shaders,bool validate,bool optimize):
-    impl_(std::make_unique<Impl>(w,assets,shaders,validate,optimize)){}
+VulkanRenderer::VulkanRenderer(Window& w,const AssetStore& assets,const std::filesystem::path& shaders,bool validate,bool optimize,RenderQuality quality):
+    impl_(std::make_unique<Impl>(w,assets,shaders,validate,optimize,quality)){}
 VulkanRenderer::~VulkanRenderer()=default;
 void VulkanRenderer::draw(const RenderScene& s){impl_->draw(s);}
 void VulkanRenderer::waitIdle(){impl_->idle();}

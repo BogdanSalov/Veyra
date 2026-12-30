@@ -7,7 +7,7 @@
 namespace veyra {
 struct WindowInput {
     float mouseX=0,mouseY=0,walkX=0,walkY=0;
-    bool sprint=false,toggleCamera=false,interact=false,talk=false,wait=false,quit=false;
+    bool sprint=false,toggleCamera=false,interact=false,talk=false,wait=false,quit=false,jump=false,crouch=false,grab=false,door=false;
 };
 class Window {
 public:

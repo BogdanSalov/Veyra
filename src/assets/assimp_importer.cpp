@@ -29,6 +29,8 @@ Model importModel(AssetStore& a,const std::filesystem::path& file) {
         aiColor4D color(1,1,1,1);
         if(x->Get(AI_MATKEY_BASE_COLOR,color)!=AI_SUCCESS)x->Get(AI_MATKEY_COLOR_DIFFUSE,color);
         m.baseColor={color.r,color.g,color.b,color.a};
+        aiColor3D emissive(0,0,0);
+        if(x->Get(AI_MATKEY_COLOR_EMISSIVE,emissive)==AI_SUCCESS)m.emissive={emissive.r,emissive.g,emissive.b};
         x->Get(AI_MATKEY_METALLIC_FACTOR,m.metallic);
         x->Get(AI_MATKEY_ROUGHNESS_FACTOR,m.roughness);
         auto readTexture=[&](aiTextureType type,bool srgb)->std::optional<ImageId>{

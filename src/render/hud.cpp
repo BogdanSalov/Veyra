@@ -78,10 +78,11 @@ std::vector<HudVertex> buildHud(const Hud& hud,unsigned w,unsigned h){
     // Crosshair and contextual interaction near it; actual world affordance chosen by World.
     c.rect(width/2-5,height/2-1,10,2,white);c.rect(width/2-1,height/2-5,2,10,white);
     float center=width/2-168;
-    if(!hud.prompt.empty()||!hud.nearby.empty()){
-        c.rect(center,height*.61f,336,44,panel);
+    if(!hud.prompt.empty()||!hud.nearby.empty()||!hud.physical.empty()){
+        c.rect(center,height*.61f,336,62,panel);
         c.text(center+12,height*.61f+8,hud.prompt,1.5f,white,312);
         c.text(center+12,height*.61f+26,hud.nearby,1.5f,accent,312);
+        c.text(center+12,height*.61f+44,hud.physical,1.5f,white,312);
     }
     if(!hud.action.empty()){
         c.rect(center,height*.71f,336,44,panel);
@@ -93,8 +94,9 @@ std::vector<HudVertex> buildHud(const Hud& hud,unsigned w,unsigned h){
         c.rect(width/2-220,20,440,30,panel);
         c.text(width/2-208,30,hud.message,1.5f,white,416);
     }
-    c.rect(width-325,height-41,307,23,panel);
-    c.text(width-316,height-34,"WASD MOVE  V CAMERA  T WAIT 1H",1.25f,muted,290);
+    c.rect(width-383,height-61,365,43,panel);
+    c.text(width-374,height-54,"WASD MOVE  SPACE JUMP  C CROUCH  G GRAB",1.25f,muted,348);
+    c.text(width-374,height-35,"V CAMERA  R DOOR  T WAIT 1H  "+hud.physicsInfo,1.25f,muted,348);
     return std::move(c.out);
 }
 }

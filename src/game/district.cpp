@@ -1,4 +1,5 @@
 #include "game/game.hpp"
+#include "assets/primitives.hpp"
 namespace veyra {
 void Game::district(){
     auto mat=[&](const char* name,Vec4 color){return assets.addMaterial(Material{name,color});};
@@ -23,7 +24,7 @@ void Game::district(){
     for(size_t i=1;i<=5;++i){
         const auto& z=world.zones[i];auto c=z.center;
         auto accent=i==1?yellow:i==2?blue:i==3?brick:i==4?cream:blue;
-        box({c.x,-.02f,c.y},{8,.10f,6},concrete);
+        box({c.x,-.02f,c.y},{8,.10f,6},concrete);world.surfaces.push_back({{c.x,-.02f,c.y},{4,.05f,3}});
         // Actual open-front walk-in interiors, with collision walls/roof.
         box({c.x,1.5f,c.y-2.8f},{7.6f,3,.22f},i==3?brick:cream,true);
         for(float side:{-1.f,1.f}){
@@ -37,12 +38,19 @@ void Game::district(){
         for(float x:{-2.5f,2.5f})box({c.x+x,.75f,c.y-1.94f},{.85f,1.5f,.65f},accent,true);
         // Clear sidewalks facing the station.
     }
-    box({-12,-.01f,2},{4,.12f,5},concrete);
+    box({-12,-.01f,2},{4,.12f,5},concrete);world.surfaces.push_back({{-12,-.01f,2},{2,.06f,2.5f}});
     box({-12,.45f,3.1f},{1.8f,.14f,.55f},wood,true);
     box({-12,.76f,3.35f},{1.8f,.55f,.12f},wood);
+    // A low park platform with traversable 18 cm physical steps.
+    for(int i=0;i<3;++i){
+        float h=.18f*(i+1),z=-.4f-i*.55f;
+        box({-13.0f,h*.5f,z},{1.4f,h,.6f},concrete);
+        world.surfaces.push_back({{-13.f,h*.5f,z},{.7f,h*.5f,.3f}});
+    }
+    auto treeSphere=assets.addMesh(sphereMesh());
     for(float x:{-20.f,-7.f,7.f,20.f})for(float z:{-17.f,19.f}){
         box({x,1.2f,z},{.36f,2.4f,.36f},wood,true);
-        box({x,2.85f,z},{2.8f,2.2f,2.8f},green);
+        geometry.push_back({treeSphere,green,transform({x,2.9f,z},{2.9f,2.55f,2.9f})});
     }
     for(float x:{-10.f,10.f})for(float z:{-15.f,-3.f,8.f,19.f}){
         box({x,1.8f,z},{.10f,3.6f,.10f},roof);

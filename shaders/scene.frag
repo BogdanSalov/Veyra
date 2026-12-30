@@ -1,11 +1,11 @@
 #version 450
-layout(set=0,binding=0,std140) uniform Camera {mat4 vp;mat4 lightVP;vec4 eye;vec4 sun;vec4 sky;vec4 lightPos[4];vec4 lightColor[4];} camera;
+layout(set=0,binding=0,std140) uniform Camera {mat4 vp;mat4 lightVP;vec4 eye;vec4 sun;vec4 sky;vec4 lightPos[4];vec4 lightColor[4];mat4 invVP;} camera;
 layout(set=0,binding=1) uniform sampler2D shadowMap;
 layout(set=1,binding=0) uniform sampler2D albedo;
 layout(set=1,binding=1) uniform sampler2D normalMap;
 layout(set=1,binding=2) uniform sampler2D metalRoughMap;
 layout(set=1,binding=3) uniform sampler2D occlusionMap;
-layout(push_constant) uniform Object {vec4 color;vec4 params;} obj;
+layout(push_constant) uniform Object {vec4 color;vec4 params;vec4 emissive;} obj;
 layout(location=0) in vec3 worldPosition;
 layout(location=1) in vec3 worldNormal;
 layout(location=2) in vec2 texcoord;
@@ -71,9 +71,8 @@ void main(){
         float a=max(1-distance/radius,0);float att=a*a*camera.lightColor[i].w;
         lit+=base*max(dot(N,delta/max(distance,.001)),0)*camera.lightColor[i].rgb*att;
     }
-    vec3 c=lit/(lit+vec3(.65)); // simple filmic-like tone compression
+    vec3 c=lit+obj.emissive.rgb; // scene-linear radiance
     float fog=1-exp(-length(camera.eye.xyz-worldPosition)*.018);
     c=mix(c,camera.sky.rgb,fog*.56);
-    if(camera.eye.w>.5)c=pow(max(c,0),vec3(1.0/2.2));
-    result=vec4(clamp(c,0,1),1);
+    result=vec4(max(c,0),1);
 }

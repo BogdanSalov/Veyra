@@ -1,4 +1,4 @@
-# Veyra 0.4 — автономна симуляція та фізичний район
+# Veyra 0.5 — автономна симуляція, локальна фізика та HDR
 
 ## Залежності
 
@@ -7,7 +7,7 @@ veyra (app)
  |-- veyra_game (scene + camera + proxies + checkpoint)
  |    |-- veyra_sim (local navigation / local actor adapter)
  |    |    |-- veyra_life (pure C++23)
- |    |    +-- GLM
+ |    |    +-- veyra_physics (Jolt Physics 5.4.0 / GLM)
  |    +-- veyra_assets (Assimp / stb_image / GLM)
  |-- veyra_render_core (visibility, batches, HUD geometry)
  |-- veyra_vulkan (native Vulkan 1.4 + VMA)
@@ -57,6 +57,14 @@ Snapshot зберігає глобальний час, агентів, стан,
 
 Game checkpoint (.vyg): версійний little-endian заголовок + payload існуючого life snapshot; координати/камера, поточна станція та частка хвилини. Активна покупка/робота відновлюється без дублювання транзакції. Запис через тимчасовий файл і rename. Глобальний .bin формат залишається окремим для CLI. Графічні ресурси й позиції NPC-проксі не зберігаються.
 
+## Фізичний runtime (0.5)
+
+`veyra_physics` залежить від Jolt через приватний CMake target. Публічний PIMPL не експортує Jolt типи: GLM, метри, секунди, кілограми, Y-up; стабільні scene-local BodyId. Jolt має власний broadphase, contact solver, sleeping, CCD, 2 worker threads, 16 MiB temp allocator, ліміт 4096 native bodies; поточний world є один локальний район, не partition streaming. Шари static/dynamic/character/query і фільтри визначають контакти та запити. Virtual character + inner kinematic capsule штовхає фізичні предмети та враховує статичні перешкоди, кроки, схили, гравітацію, низьку стелю й інших локальних персонажів. Під час кожного fixed tick: ввід та character controller → перевірка місця гравця → carry force → life clock/AI та рух family controllers → Jolt rigid-body Update → render snapshot. Physics state стає authoritative для локальних позицій і рендер-трансформів; life state залишається authoritative для агентів, місць, подій та транзакцій.
+
+Grid navigation лишається дешевим пошуком шляху по статичним AABB, з повторним плануванням при блокуванні руху. Це не повноцінний dynamic navmesh. Вхідні двері — HingeConstraint з motor position, обмеженням кута і torque; NPC сім'ї можуть відчинити їх. Речі у руках тримаються через capped spring-damper force; raycast перевіряє доступ, відпускання не телепортує предмет. Третя особа використовує sphere cast. Фізика не прив'язана до рендер-кадру. Зона глобальної симуляції може бути набагато більшою від фізичного світу: off-site family controller видаляється, публічні відвідувачі — візуальні проксі, усі агенти продовжують події у life.
+
+Checkpoint v2 додає локальні rigid body pose/velocities/active flags, door motor target, held ID, player vertical state. Це прикладний snapshot, а не повна побітова серіалізація внутрішніх кешів та constraints Jolt; backward read v1. Фізичний state відновлюється для тієї самої авторської сцени.
+
 ## Графіка та ресурси
 
 SDL3 забезпечує вікно, Wayland surface, instance extensions, події, розмір. Власний рендерер керує instance/device, queues, swapchain, VkPipeline, командами, дескрипторами і синхронізацією. Loader і GPU мають підтримувати Vulkan 1.4, VMA запущена з версією 1.4. SDL_GPU не використовується.
@@ -67,20 +75,21 @@ CPU AssetStore через Assimp і stb_image перетворює моделі/
 
 1. CPU visibility module кешує локальні AABB мешів, перетворює їх у консервативні світові AABB, перевіряє 6 площин Vulkan clip volume (Z 0..1). Окремі списки для камери та світла.
 2. Для непрозорих мешів CPU сортує видимі об'єкти за mesh/material, формує instance batches і один packed масив матриць. На кожен frame-in-flight є mapped vertex buffer, який росте лише після fence. При однакових mesh/material записується один vkCmdDrawIndexed з instanceCount > 1. Зменшується кількість draw/push/bind; немає потреби в необов'язковому multiDrawIndirect.
-3. Shadow depth pass (2048×2048, sampled D32/D16 support перевіряється) із directional light, окремий frustum, PCF. Per-frame depth image переходить з attachment у read-only за synchronization2. 
-4. Opaque material pass: normal/MR/AO, GGX-подібне сонце, 4 аналітичні point lights, тінь сонця, денна/нічна ambient, fog і tone compression. Немає HDR render target чи IBL.
-5. HUD overlay — CPU генерує трикутники прямокутників/bitmap glyphs в NDC від актуального стану; alpha blend, depth off. Немає окремого UI API або SDL GPU.
-6. Timestamp query pool на кожен кадр, якщо графічна черга його підтримує; результати читаються після fence. CPU час підготовки та counters логуються. Pipeline cache повторно використовується при реконструкції (поки без disk cache).
+3. Shadow depth pass (2048×2048, sampled D32/D16 support перевіряється) із directional light, окремий frustum, PCF. Per-frame depth image переходить з attachment у read-only за synchronization2.
+4. Scene-linear HDR pass: перший fullscreen sky із реконструкцією напрямку камери через inverse VP, градієнтом day/night і сонячним диском; далі opaque material pass (normal/MR/AO, GGX, 4 point lights, PCF, ambient, fog, emissive). Рендер у RGBA16F + depth, окремий extent від swapchain. Format capabilities перевіряються перед створенням.
+5. PostProcessor: bloom threshold із soft knee, дві separable Gaussian blur стадії (5 bilinear samples кожна, 1/4 width/height), ACES fitted tone mapping та optional FXAA, bilinear upscale при scale <1. Bloom вимикає обидва blur passes і очищає маленький target. Усі проміжні зображення per-frame-in-flight; explicit attachment↔sampled barriers, включно з read→write під час ping-pong. Composite вибирає ручне sRGB encoding лише для UNORM swapchain. HDR вихід монітора, temporal AA, auto-exposure та IBL не реалізовані.
+6. HUD overlay — CPU генерує трикутники прямокутників/bitmap glyphs в NDC від актуального стану; alpha blend, depth off. Немає окремого UI API або SDL GPU.
+7. Timestamp query pool на кожен кадр, якщо графічна черга його підтримує; результати читаються після fence. CPU час підготовки та counters логуються. Pipeline cache повторно використовується при реконструкції (поки без disk cache).
 
-Прапорець `--baseline-render` відключає culling і batching у тих самих проходах з тим самим освітленням/HUD. Це контрольована пара для профілювання, не порівняння з іншою версією рушія. На двох перевірених ракурсах підсумкові зображення ідентичні (RMSE 0). 
+Прапорець `--baseline-render` відключає culling і batching у тих самих проходах з тим самим освітленням/HUD. Це контрольована пара для профілювання, не порівняння з іншою версією рушія. Для 0.5 на district-парі підсумкові зображення ідентичні (RMSE 0).
 
-Можна додати спеціалізований glTF/KTX2 імпортер, Recast/Detour, Jolt або інші бібліотеки через межі модулів. Майбутні native Vulkan оптимізації: повний CPU profiler, render graph, spatial index/BVH, GPU occlusion culling, MDI, streaming, timeline semaphores, descriptor indexing, GPU-driven rendering. Нові optional features необхідно вмикати після feature queries, а не припускати їх наявність лише через версію API.
+Можна додати спеціалізований glTF/KTX2 імпортер, Recast/Detour або інші бібліотеки через межі модулів. Майбутні native Vulkan оптимізації: повний CPU profiler, render graph, spatial index/BVH, GPU occlusion culling, MDI, streaming, timeline semaphores, descriptor indexing, GPU-driven rendering. Нові optional features необхідно вмикати після feature queries, а не припускати їх наявність лише через версію API.
 
 ## Пріоритет наступних етапів
 
 1. Багатший соціальний граф, автобіографічні та семантичні спогади, сімейні ролі, довгострокові життєві плани, обмін інформацією, конфлікти, зміна сімей і демографія. Додати інспектор «чому агент вирішив це зробити».
 2. Формат опису дій/правил і місць без перекомпіляції; кращий планувальник і стабільне вирішення конкуренції за ресурси.
 3. Поглибити працю, освіту, бізнес, житло, майно та інституції; калібрувати економічні правила, а не лише максимізувати масштаб.
-4. Узгодити фізичне і логічне виконання дій; розширити навігацію, анімації, інвентар і взаємодії. 
+4. Узгодити фізичне і логічне виконання дій; розширити навігацію, анімації, інвентар і взаємодії.
 5. Профілювати CPU/пам'ять; розподіляти події за районами і паралелити лише незалежні обчислення з детермінованим commit. Далекі мешканці можуть мати дешевшу модель, але зберігати ідентичність та історію. Готовність до такого LOD не означає, що він уже реалізований.
 6. Поступове створення реального відкритого світу та графічного стримінгу, незалежно від розвитку AI. Нейромодель для діалогів/інтерпретації — лише опційний модуль з перевірюваними командами, не джерело істини світу.
