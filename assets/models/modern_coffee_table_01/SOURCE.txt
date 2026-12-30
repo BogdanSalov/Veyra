@@ -1,0 +1,5 @@
+Poly Haven: Modern Coffee Table 01
+https://polyhaven.com/a/modern_coffee_table_01
+Authors: {'Amin': 'All'}
+License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Original 1k glTF distribution, downloaded and checked with API MD5.

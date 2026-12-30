@@ -1,0 +1,58 @@
+Residents: 1000 | elapsed simulation days: 30 | clock: 43680 min
+Employment: 900 employed, 100 unemployed; at home: 813
+Decisions: 358321 | completed actions: 471020 | replans: 22202
+Meals: 68270 | shifts: 27000 | purchases: 12263 | conversations: 31870
+Hires: 200 | job losses observed: 0 | closed firms: 0
+Household bills paid: 23662948 cents | arrears: 215552 cents
+Needs: food 89.10, energy 91.99, fun 89.84, social 92.12, hygiene 91.34
+Money conserved: 3286297588 cents (initial 3286297588) | pending events: 1001
+Wall time: 0.25 s | digest: d50ecc67937e77b8
+Trace 0 (Resident 1): aspiration Comfort, goal Wait, site Household 1
+41604 goal subject=6 value=3435
+41624 wash subject=4294967295 value=0
+41625 goal subject=0 value=2027
+41650 meal subject=0 value=1
+41651 goal subject=3 value=7254
+41673 travel subject=0 value=0
+41685 purchase subject=0 value=6
+41707 travel subject=6 value=0
+41708 goal subject=1 value=3574
+42128 sleep subject=4294967295 value=420
+42129 goal subject=0 value=4239
+42154 meal subject=0 value=1
+42155 goal subject=5 value=2720
+42210 relax subject=4294967295 value=55
+42216 talk subject=1 value=0
+42217 goal subject=6 value=2358
+42237 wash subject=4294967295 value=0
+42238 goal subject=8 value=1200
+42258 wait subject=4294967295 value=0
+42259 goal subject=2 value=10249
+42289 travel subject=3 value=0
+42780 shift subject=0 value=5000
+42781 goal subject=0 value=5549
+42811 travel subject=6 value=0
+42836 meal subject=0 value=1
+42837 goal subject=1 value=4166
+42987 sleep subject=4294967295 value=150
+42988 goal subject=5 value=3588
+43039 talk subject=1 value=0
+43043 relax subject=4294967295 value=55
+43044 goal subject=6 value=3208
+43064 wash subject=4294967295 value=0
+43065 goal subject=0 value=2027
+43090 meal subject=0 value=1
+43091 goal subject=1 value=3111
+43511 sleep subject=4294967295 value=420
+43512 goal subject=0 value=3735
+43537 meal subject=0 value=1
+43538 goal subject=5 value=2501
+43593 relax subject=4294967295 value=55
+43599 talk subject=1 value=0
+43600 goal subject=6 value=2131
+43620 wash subject=4294967295 value=0
+43621 goal subject=8 value=1200
+43641 wait subject=4294967295 value=0
+43642 goal subject=8 value=1200
+43662 wait subject=4294967295 value=0
+43663 goal subject=8 value=1200

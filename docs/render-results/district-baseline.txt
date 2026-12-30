@@ -1,0 +1,5 @@
+Assets: 4 meshes, 15 images; Imported props: 2
+Vulkan GPU: llvmpipe (LLVM 19.1.7, 256 bits) | API 1.4.305
+Screenshot: "/tmp/veyra04-district-baseline.ppm"
+Render profile (baseline) frames=120 candidates=21120 visible=21120 culled=0 main_draws=21120 shadow_draws=21120 triangles=1859520 cpu_prepare_ms=16.1869 gpu_samples=120 gpu_ms=2879.47
+Rendered 120 frames; validation errors: 0

@@ -66,3 +66,15 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Veyra builds
+/build/
+/build-*/
+/.cache/
+*.ppm
+compile_commands.json
+
+/build-sim/
+
+# Runtime game checkpoints
+*.vyg

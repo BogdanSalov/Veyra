@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /tmp/veyra-sim
+Test project /tmp/veyra-sim
+    Start 1: life_simulation
+1/1 Test #1: life_simulation ..................   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.03 sec

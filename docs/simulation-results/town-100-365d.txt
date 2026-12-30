@@ -1,0 +1,9 @@
+Residents: 100 | elapsed simulation days: 365 | clock: 526080 min
+Employment: 90 employed, 10 unemployed; at home: 88
+Decisions: 480652 | completed actions: 608321 | replans: 50280
+Meals: 83350 | shifts: 32850 | purchases: 15194 | conversations: 36796
+Hires: 25 | job losses observed: 0 | closed firms: 0
+Household bills paid: 28215577 cents | arrears: 619423 cents
+Needs: food 88.72, energy 92.04, fun 92.28, social 92.89, hygiene 93.63
+Money conserved: 328555967 cents (initial 328555967) | pending events: 101
+Wall time: 0.27 s | digest: 70f94d14d1b26437

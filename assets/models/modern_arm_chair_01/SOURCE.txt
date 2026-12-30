@@ -1,0 +1,5 @@
+Poly Haven: Modern Arm Chair 01
+https://polyhaven.com/a/modern_arm_chair_01
+Authors: {'Vibrant Nordic': 'All'}
+License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Original 1k glTF distribution, downloaded and checked with API MD5.
